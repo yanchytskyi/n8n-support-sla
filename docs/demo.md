@@ -1,6 +1,6 @@
 # SmartNest workflow demo
 
-This case study shows the seven n8n workflows and the outputs captured during testing. The walkthrough follows a support request from classification through escalation and reporting.
+This case study shows the seven n8n workflows and the outputs captured during testing. The walkthrough follows support requests from classification through escalation and reporting. Email addresses, message and ticket identifiers, and thread URLs in the ticket log and email screenshots have been redacted.
 
 ## What the system produces
 
@@ -14,7 +14,11 @@ The ticket log in Google Sheets records category, priority, owner, SLA deadline,
 | Smart home hub offline since morning | Technical / P2 | Tech lead | 2 hours |
 | Security camera offline for two days | Technical / P1 | Tech lead | 15 minutes |
 
+![Google Sheets ticket log with email addresses and identifiers redacted](12-ticket-log-redacted.png)
+
 [Ticket Routing](../workflows/01-ticket-routing.json) writes the ticket. [Response Watcher](../workflows/03-response-watcher.json) matches the first valid sent reply to its Gmail thread, records the response time, and removes that ticket from first-response SLA monitoring.
+
+![Updated ticket row showing first response and close timestamps](13-response-row-redacted.png)
 
 ### Escalation in Slack and Gmail
 
@@ -29,6 +33,8 @@ The ticket log in Google Sheets records category, priority, owner, SLA deadline,
 ![Slack escalation to the team lead with the ticket summary and priority rationale](09-team-lead.png)
 
 **L2 · Director email.** In a separate P1 camera test, the escalation generated one email with the ticket category, delay, summary, and rationale. The workflow records the notification time to keep this step from sending again for that ticket.
+
+![Redacted L2 escalation email sent to the director](14-director-email-redacted.png)
 
 ### Support analytics
 
