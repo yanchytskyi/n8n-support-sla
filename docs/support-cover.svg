@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440">
+<title>Support Triage &amp; SLA Monitoring</title>
+<defs><radialGradient id="glow" cx="81%" cy="50%" r="48%"><stop stop-color="#86B6FF" stop-opacity=".2"/><stop offset="1" stop-color="#86B6FF" stop-opacity="0"/></radialGradient><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="14" cy="28" r="1" fill="#86B6FF" opacity=".24"/></pattern></defs>
+<rect width="1280" height="440" fill="#0a111f"/><rect width="1280" height="440" fill="url(#glow)"/><rect x="740" width="540" height="440" fill="url(#dots)"/>
+<g stroke="#86B6FF" stroke-width="2" fill="none"><path d="M738 134H820L868 220H970M738 306H820L868 220" opacity=".46"/><circle cx="738" cy="134" r="6"/><circle cx="738" cy="306" r="6"/></g>
+<g transform="translate(940 140)"><rect width="256" height="256" rx="51" fill="#0a111f"/><rect width="256" height="256" rx="51" fill="#86B6FF" fill-opacity="0.16999999999999998" stroke="#86B6FF" stroke-opacity="0.35" stroke-width="3"/></g>
+<g transform="translate(916 116)"><rect width="256" height="256" rx="51" fill="#0a111f"/><rect width="256" height="256" rx="51" fill="#86B6FF" fill-opacity="0.125" stroke="#86B6FF" stroke-opacity="0.6" stroke-width="3"/></g>
+<g transform="translate(892 92)"><rect width="256" height="256" rx="51" fill="#0a111f"/><rect width="256" height="256" rx="51" fill="#86B6FF" fill-opacity="0.08" stroke="#86B6FF" stroke-opacity="0.85" stroke-width="3"/></g>
+<g transform="translate(1020 220)" stroke="#86B6FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cy="6" r="64"/><path d="M0 -34V6L31 24M-16 -77H16M0 -77V-58M47 -41L61 -55"/></g>
+<text x="68" y="81" font-family="Consolas,monospace" font-weight="bold" font-size="22" fill="#86B6FF" xml:space="preserve">02   /   SMARTNEST</text>
+<g font-family="Segoe UI,Arial,sans-serif"><g font-weight="bold" font-size="70" fill="#f1f6ff"><text x="64" y="198">Support Triage</text><text x="64" y="279">&amp; SLA Monitoring</text></g><text x="68" y="375" font-size="25" fill="#bacbe0" xml:space="preserve">n8n   /   Gmail   /   OpenAI   /   Slack</text></g></svg>
