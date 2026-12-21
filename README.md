@@ -30,4 +30,11 @@ Testing covered routing, escalation, response tracking, error handling and analy
 
 ---
 
-This repository documents the project through a case study and video. It contains no importable n8n workflow files.
+## Try the workflows in n8n
+
+The repository includes seven sanitized n8n JSON exports for ticket routing, SLA escalation, response tracking, error handling, and analytics.
+
+- [Browse workflow exports](workflows/)
+- [Import and configuration guide](workflows/SETUP.md)
+
+The workflows start inactive. Connect your own test accounts and configure resource placeholders before enabling triggers.
