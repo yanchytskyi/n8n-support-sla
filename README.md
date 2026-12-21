@@ -8,6 +8,14 @@ Seven n8n workflows help a smart home retailer classify support email, assign ow
 
 [Explore the screenshots and test results](docs/demo.md)
 
+## Example ticket
+
+| Test request | Priority | Assigned to | First-response SLA |
+| --- | --- | --- | --- |
+| Security camera offline for two days | P1 | Tech lead | 15 minutes |
+
+[See the full ticket log screenshot in the SmartNest gallery](docs/demo.md#ticket-log-and-first-response)
+
 ## Workflow overview
 
 ```mermaid
