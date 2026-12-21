@@ -6,6 +6,8 @@ Seven n8n workflows help a smart home retailer classify support email, assign ow
 
 **Tools** · n8n · OpenAI · Gmail · Google Sheets · Slack · JavaScript
 
+[Explore the screenshots and test results](docs/demo.md)
+
 ## Workflow overview
 
 ```mermaid
