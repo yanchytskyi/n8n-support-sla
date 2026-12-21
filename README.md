@@ -1,5 +1,7 @@
 # AI ticket routing and SLA escalation
 
+![Project overview — SmartNest](docs/support-cover.svg)
+
 Seven n8n workflows help a smart home retailer classify support email, assign owners and escalate unanswered tickets.
 
 [Watch the video walkthrough on Loom](https://www.loom.com/share/5b1923986a5e4d68a2065c2151952ec0)
