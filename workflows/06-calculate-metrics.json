@@ -1,0 +1,322 @@
+{
+  "name": "SmartNest — SLA Tickets - calculate metrics",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "start"
+            },
+            {
+              "name": "end"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        144,
+        0
+      ],
+      "id": "a537b1ec-325e-4295-b3d7-ff0e8b261403",
+      "name": "Start"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SHEET",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        368,
+        0
+      ],
+      "id": "6d3077d9-a8be-4229-a406-4a1a6756eaad",
+      "name": "Get all logs"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "aa99b0b2-e331-4885-9c9d-59ead1e61ff4",
+              "leftValue": "={{\n  String($json.created_at || '').slice(0, 10) >= $('Start').first().json.start\n  &&\n  String($json.created_at || '').slice(0, 10) <= $('Start').first().json.end\n}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        592,
+        0
+      ],
+      "id": "18f4ab45-e823-4db7-a532-07421cc6d6c9",
+      "name": "Filter by created_at"
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = Object.create(null);\nlet total = 0;\n\nfor (const { json } of $input.all()) {\n  if (!json.ticket_id) continue;\n\n  const category = String(json.category || '').trim().toLowerCase() || 'unknown';\n\n  counts[category] = (counts[category] || 0) + 1;\n  total++;\n}\n\nreturn [{\n  json: {\n    total,\n    by_category: counts\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        0
+      ],
+      "id": "0807b40a-31d5-452c-909c-9d2e621a218d",
+      "name": "Calculate category distribution"
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = Object.create(null);\n\nfor (const { json } of $('Filter by created_at').all()) {\n  if (!json.ticket_id) continue;\n\n  const priority = String(json.priority || '').trim().toUpperCase() || 'unknown';\n\n  counts[priority] = (counts[priority] || 0) + 1;\n}\n\nreturn [{\n  json: {\n    by_priority: counts\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "b3b5186d-8abf-4a78-ae30-c365d10a8da5",
+      "name": "Calculate priority distribution"
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = { open: 0, closed: 0 };\n\nfor (const { json } of $('Filter by created_at').all()) {\n  if (!json.ticket_id) continue;\n\n  const status = String(json.status || '')\n    .trim()\n    .toLowerCase();\n\n  if (status === 'open' || status === 'responded') {\n    counts.open++;\n  } else if (status === 'closed') {\n    counts.closed++;\n  }\n}\n\nreturn [{\n  json: {\n    by_status: counts\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "d992b998-b2f6-48a5-92f7-f3e2e76c7ed7",
+      "name": "Calculate open/closed distribution"
+    },
+    {
+      "parameters": {
+        "jsCode": "const slaMinutes = {\n  P1: 15,\n  P2: 120,\n  P3: 1440,\n  P4: 2880\n};\n\nconst now = Date.now();\nlet overdue = 0;\nlet skipped = 0;\n\nfor (const { json } of $('Filter by created_at').all()) {\n  if (!json.ticket_id) continue;\n\n  const priority = String(json.priority || '').trim().toUpperCase();\n  const status = String(json.status || '').trim().toLowerCase();\n  const sla = slaMinutes[priority];\n  const createdAt = Date.parse(json.created_at);\n\n  let endTime;\n\n  if (json.first_response_at) {\n    endTime = Date.parse(json.first_response_at);\n  } else if (status === 'closed') {\n    endTime = Date.parse(json.closed_at);\n  } else {\n    endTime = now;\n  }\n\n  if (\n    sla === undefined ||\n    !Number.isFinite(createdAt) ||\n    !Number.isFinite(endTime) ||\n    endTime < createdAt\n  ) {\n    skipped++;\n    continue;\n  }\n\n  if (endTime - createdAt > sla * 60_000) {\n    overdue++;\n  }\n}\n\nreturn [{\n  json: {\n    overdue\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        0
+      ],
+      "id": "fe11fdf5-9f81-4328-a594-721388f5d222",
+      "name": "Calculate overdue tickets"
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = Object.create(null);\n\nfor (const { json } of $('Filter by created_at').all()) {\n  if (!json.ticket_id) continue;\n\n  const owner = String(json.owner || '').trim().toLowerCase() || 'unassigned';\n\n  counts[owner] = (counts[owner] || 0) + 1;\n}\n\nreturn [{\n  json: {\n    by_owner: counts\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1712,
+        0
+      ],
+      "id": "6491a4ec-c5cd-4367-8245-bd57d5677396",
+      "name": "Calculate owner distribution"
+    },
+    {
+      "parameters": {
+        "jsCode": "const counts = Object.create(null);\n\nfor (const { json } of $('Filter by created_at').all()) {\n  if (!json.ticket_id) continue;\n\n  const sentiment = String(json.sentiment || '').trim().toLowerCase() || 'unknown';\n\n  counts[sentiment] = (counts[sentiment] || 0) + 1;\n}\n\nreturn [{\n  json: {\n    by_sentiment: counts\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1936,
+        0
+      ],
+      "id": "28b97e9c-f829-48e9-8ff6-c1121f5db9d2",
+      "name": "Calculate customer sentiment distribution"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5f3924fb-af61-4a7d-b7f0-4490984c674c",
+              "name": "categoryDistribution",
+              "value": "={{ $('Calculate category distribution').item.json.by_category }}",
+              "type": "object"
+            },
+            {
+              "id": "97b3b68e-c122-424b-a7df-7c9653d71f16",
+              "name": "priorityDistribution",
+              "value": "={{ $('Calculate priority distribution').item.json.by_priority }}",
+              "type": "object"
+            },
+            {
+              "id": "c15e9986-b436-42f2-b7bc-e7cbc09902ee",
+              "name": "statusDistribution",
+              "value": "={{ $('Calculate open/closed distribution').item.json.by_status }}",
+              "type": "object"
+            },
+            {
+              "id": "b91bc3fe-fdf2-4b4a-954d-048d268e8e1d",
+              "name": "overdueTickets",
+              "value": "={{ $('Calculate overdue tickets').item.json.overdue }}",
+              "type": "number"
+            },
+            {
+              "id": "5cff7a89-bd5e-49b9-8636-68630694060a",
+              "name": "ownerDistribution",
+              "value": "={{ $('Calculate owner distribution').item.json.by_owner }}",
+              "type": "object"
+            },
+            {
+              "id": "43b85bd1-fa21-4087-ae21-b878009a9408",
+              "name": "customerSentimentDistribution",
+              "value": "={{ $json.by_sentiment }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2160,
+        0
+      ],
+      "id": "345ab6d5-0481-4696-8d09-c71f6302ff92",
+      "name": "Result"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Get all logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get all logs": {
+      "main": [
+        [
+          {
+            "node": "Filter by created_at",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter by created_at": {
+      "main": [
+        [
+          {
+            "node": "Calculate category distribution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate category distribution": {
+      "main": [
+        [
+          {
+            "node": "Calculate priority distribution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate priority distribution": {
+      "main": [
+        [
+          {
+            "node": "Calculate open/closed distribution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate open/closed distribution": {
+      "main": [
+        [
+          {
+            "node": "Calculate overdue tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate overdue tickets": {
+      "main": [
+        [
+          {
+            "node": "Calculate owner distribution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate owner distribution": {
+      "main": [
+        [
+          {
+            "node": "Calculate customer sentiment distribution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate customer sentiment distribution": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

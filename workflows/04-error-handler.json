@@ -1,0 +1,58 @@
+{
+  "name": "SmartNest — Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "852c9f5b-b478-4ecb-a0e7-ccd82dd2af28",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=🚨 *SMARTNEST — WORKFLOW ERROR*  \n*Workflow:* {{ $json.workflow?.name || 'Unknown' }}  \n\n*Failed Node:* {{ $json.execution?.lastNodeExecuted || 'Trigger / Unknown' }}  \n\n*Error:* {{ $json.execution?.error?.message || $json.trigger?.error?.message || 'No details available' }}  \n\n*Execution:* {{ $json.execution?.url ? '<' + $json.execution.url + '|🔗 View Failed Execution>' : 'Execution URL unavailable' }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "078ae23d-53a4-41c0-a144-1826d50012ae",
+      "name": "Send a message",
+      "webhookId": "0b503aba-621d-4844-9e1d-f55f125adb6d"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

@@ -1,0 +1,224 @@
+{
+  "name": "SmartNest — Response Watcher",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "afb8061d-6611-42ce-80ef-ac49c1c6585c",
+      "name": "Schedule Trigger (every 1m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -480,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": true,
+        "simple": false,
+        "filters": {
+          "q": "={{ 'in:sent after:' + Math.floor($now.minus({ minutes: 60 }).toSeconds()) }}",
+          "readStatus": "both"
+        },
+        "options": {}
+      },
+      "id": "77ad3601-92a2-4170-9194-e63064476d5d",
+      "name": "Gmail: Get Sent Messages",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -240,
+        16
+      ],
+      "alwaysOutputData": true,
+      "webhookId": "e6fd684f-d359-4ab6-ae10-443e180ecb20"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SHEET",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "open"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f5eb9039-4618-4388-832e-7b4b5589d44e",
+      "name": "Sheets: Read Open Tickets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        16
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const sent = $('Gmail: Get Sent Messages').all().map(i => i.json).filter(m => m.id);\nconst tickets = $input.all().map(i => i.json).filter(t => t.ticket_id);\n\nconst emails = s => (String(s || '').match(/[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g) || []).map(x => x.toLowerCase());\nconst hdr = (m, name) => {\n  const h = (m.payload?.headers || []).find(x => x.name.toLowerCase() === name);\n  return h ? h.value : (m.headers?.[name] || m[name[0].toUpperCase() + name.slice(1)] || '');\n};\nconst sentAt = m => Number(m.internalDate) || Date.parse(String(hdr(m, 'date')).replace(/^Date:\\s*/i, ''));\nconst isAuto = m => /auto|out of office|automatic reply|undeliverable/i.test(\n  String(hdr(m, 'subject')) + ' ' + String(hdr(m, 'auto-submitted')) + ' ' + String(hdr(m, 'precedence')));\n\nconst out = [];\nfor (const t of tickets) {\n  if (t.first_response_at || !t.gmail_thread_id) continue;\n  const created = Date.parse(t.created_at);\n  const client = String(t.from_email).trim().toLowerCase();\n\n  const match = sent\n    .filter(m => m.threadId === t.gmail_thread_id)\n    .filter(m => (m.labelIds || []).includes('SENT') && !(m.labelIds || []).includes('DRAFT'))\n    .filter(m => sentAt(m) > created)\n    .filter(m => !isAuto(m))\n    .filter(m => {\n      const rcpt = [m.to?.text, m.cc?.text, hdr(m, 'to'), hdr(m, 'cc')].join(' ');\n      return emails(rcpt).includes(client);\n    })\n    .sort((a, b) => sentAt(a) - sentAt(b))[0];\n\n  if (match) out.push({ json: {\n    ticket_id: t.ticket_id,\n    first_response_at: new Date(sentAt(match)).toISOString(),\n    first_response_message_id: match.id\n  }});\n}\nreturn out;"
+      },
+      "id": "cc46395a-2185-4362-90c3-73a2be759512",
+      "name": "Code: Detect First Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SHEET",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $json.ticket_id }}",
+            "status": "responded",
+            "first_response_at": "={{ $json.first_response_at }}",
+            "first_response_message_id": "={{ $json.first_response_message_id }}"
+          },
+          "matchingColumns": [
+            "ticket_id"
+          ],
+          "schema": [
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_response_at",
+              "displayName": "first_response_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_response_message_id",
+              "displayName": "first_response_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "6f5fad60-4f4c-462d-971c-493a7236b2a4",
+      "name": "Sheets: Mark Responded",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        16
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (every 1m)": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Get Sent Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: Get Sent Messages": {
+      "main": [
+        [
+          {
+            "node": "Sheets: Read Open Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: Read Open Tickets": {
+      "main": [
+        [
+          {
+            "node": "Code: Detect First Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: Detect First Response": {
+      "main": [
+        [
+          {
+            "node": "Sheets: Mark Responded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}

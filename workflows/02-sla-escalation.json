@@ -1,0 +1,832 @@
+{
+  "name": "SmartNest — SLA + Escalation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "83d62e88-0199-4728-9328-d1b5f27bf8cd",
+      "name": "SLA Watcher (every 5m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -672,
+        -48
+      ],
+      "notes": "Окремий тригер. Раз на 5 хвилин читає Sheets і шукає тікети, де поточний час > sla_deadline і status == open."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SHEET",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "open"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {
+          "returnAllMatches": "returnAllMatches"
+        }
+      },
+      "id": "5d8351f0-2ff3-4911-86de-10fad241a058",
+      "name": "Read Open Tickets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -448,
+        -48
+      ],
+      "alwaysOutputData": false,
+      "executeOnce": false,
+      "notes": "Тільки open-тікети — закриті нас не цікавлять."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-sla-breached",
+              "leftValue": "={{ DateTime.fromISO($json.sla_deadline) < $now }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8f0adbb1-1e8b-4659-a0fd-c359e2106b3e",
+      "name": "SLA Breached?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        -48
+      ],
+      "notes": "Якщо deadline < now і тікет ще open — breach."
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "lvl0",
+                    "leftValue": "={{ $json.escalation_level }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Level 0 — Owner"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "lvl1",
+                    "leftValue": "={{ $json.escalation_level }}",
+                    "rightValue": 1,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Level 1 — TL"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "lvl2",
+                    "leftValue": "={{ $json.escalation_level }}",
+                    "rightValue": 2,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Level 2 — Director"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11db54ad-c3b7-4bf8-be5b-c2d1c66c974b",
+      "name": "Switch by Level",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        224,
+        -80
+      ],
+      "notes": "Розгалуження на 3 виходи: Owner / Team Lead / Director."
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=:rotating_light: *Ескалація L1 — Team Lead*\n\n*Тікет {{ $json.priority }} прострочено на {{ $json.minutes_overdue }} хв.* Власник {{ $json.owner }} не зреагував на нагадування.\n\n*Тема:* {{ $json.subject }}\n*Sentiment:* {{ $json.sentiment }}\n*Резюме:* {{ $json.summary }}\n*Reasoning:* {{ $json.reasoning }}\n\n<{{ $json.thread_link }}|→ Допомогти або перепризначити>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "1f4c7f2f-3c46-498c-8599-1e78c78492c4",
+      "name": "Slack: Notify TL (L1)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        496,
+        -64
+      ],
+      "webhookId": "7a2479e3-5234-4bbb-a5e9-4e31f3d2498f",
+      "notes": "L1 — тімлід отримує контекст і вирішує: допомогти  або перепризначити."
+    },
+    {
+      "parameters": {
+        "sendTo": "director@example.com",
+        "subject": "=[ESCALATION L2] {{ $json.priority }} ticket — {{ $json.subject }}",
+        "message": "=<h2>Ескалація L2 — Director</h2>\n<p>Тікет <strong>{{ $json.priority }}</strong> прострочено на <strong>{{ $json.minutes_overdue }} хв</strong>. Власник {{ $json.owner }} і тімлід не зреагували.</p>\n<h3>Контекст</h3>\n<ul>\n<li><strong>Категорія:</strong> {{ $json.category }}</li>\n<li><strong>Sentiment:</strong> {{ $json.sentiment }}</li>\n<li><strong>Від:</strong> {{ $json.from_email }}</li>\n<li><strong>Створено:</strong> {{ $json.created_at }}</li>\n</ul>\n<h3>Резюме</h3>\n<p>{{ $json.summary }}</p>\n<h3>AI Reasoning</h3>\n<p><em>{{ $json.reasoning }}</em></p>\n<p><a href=\"{{ $json.thread_link }}\">→ Відкрити thread</a></p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "16c7032e-daba-40b4-beb6-f32f100e694c",
+      "name": "Email: Director (L2)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        768,
+        192
+      ],
+      "webhookId": "6fed67eb-7197-40c4-a891-29661a8ed589",
+      "notes": "L2 — лист директору з повним таймлайном. Не пінг — інформація для управлінського рішення."
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.owner }}",
+                    "rightValue": "tech_lead",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "6e109f35-8827-4bf3-8f36-8cdfec1c15aa"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "tech lead"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "7e5af3b4-b8d9-4fa1-8449-31eddd103f2d",
+                    "leftValue": "={{ $json.owner }}",
+                    "rightValue": "support_lead",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "support lead"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "70edbe46-a9d4-423d-aa7d-6b04b57cde49",
+                    "leftValue": "={{ $json.owner }}",
+                    "rightValue": "sales_lead",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "sales lead"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "6c0372de-3505-4bd6-93da-2d078abb061f",
+                    "leftValue": "={{ $json.owner }}",
+                    "rightValue": "finance_lead",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "finance lead"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        496,
+        -336
+      ],
+      "id": "3c0ef06a-422b-48df-a5be-eb0404c9b155",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=:warning: *Нагадування — SLA прострочено*\n\n*Власнику {{ $json.owner }}:* тікет {{ $json.priority }} прострочено на {{ $json.minutes_overdue }} хв.\n\n*Тема:* {{ $json.subject }}\n*Резюме:* {{ $json.summary }}\n\n<{{ $json.thread_link }}|→ Взяти у роботу>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "725401dc-a5db-4c34-9f2e-281427493c53",
+      "name": "Slack: Remind Tech_lead (L0)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        -576
+      ],
+      "webhookId": "1f03abc4-fcf0-4e51-82ff-c8e70b487b46",
+      "notes": "L0 — м'яке нагадування. Не ескалація, не покарання — просто привернення уваги."
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=:warning: *Нагадування — SLA прострочено*\n\n*Власнику {{ $json.owner }}:* тікет {{ $json.priority }} прострочено на {{ $json.minutes_overdue }} хв.\n\n*Тема:* {{ $json.subject }}\n*Резюме:* {{ $json.summary }}\n\n<{{ $json.thread_link }}|→ Взяти у роботу>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "fb99db55-9c90-4c08-b8c4-63673ec51265",
+      "name": "Slack: Remind Support_lead (L0)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        -384
+      ],
+      "webhookId": "1f03abc4-fcf0-4e51-82ff-c8e70b487b46",
+      "notes": "L0 — м'яке нагадування. Не ескалація, не покарання — просто привернення уваги."
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=:warning: *Нагадування — SLA прострочено*\n\n*Власнику {{ $json.owner }}:* тікет {{ $json.priority }} прострочено на {{ $json.minutes_overdue }} хв.\n\n*Тема:* {{ $json.subject }}\n*Резюме:* {{ $json.summary }}\n\n<{{ $json.thread_link }}|→ Взяти у роботу>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "ab27250c-049a-494a-a480-451314cfc41d",
+      "name": "Slack: Remind Sales_lead (L0)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        -192
+      ],
+      "webhookId": "1f03abc4-fcf0-4e51-82ff-c8e70b487b46",
+      "notes": "L0 — м'яке нагадування. Не ескалація, не покарання — просто привернення уваги."
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "=:warning: *Нагадування — SLA прострочено*\n\n*Власнику {{ $json.owner }}:* тікет {{ $json.priority }} прострочено на {{ $json.minutes_overdue }} хв.\n\n*Тема:* {{ $json.subject }}\n*Резюме:* {{ $json.summary }}\n\n<{{ $json.thread_link }}|→ Взяти у роботу>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "c397175a-cdd1-4b42-9f9a-4a6797fe2b6c",
+      "name": "Slack: Remind Finance_lead (L0)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        0
+      ],
+      "webhookId": "1f03abc4-fcf0-4e51-82ff-c8e70b487b46",
+      "notes": "L0 — м'яке нагадування. Не ескалація, не покарання — просто привернення уваги."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "5d891c89-e238-4a4d-9490-c1ab0760c1db",
+              "leftValue": "={{ $json.director_notified_at }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        496,
+        208
+      ],
+      "id": "413aaeea-d291-49d3-be70-434a4b8e2233",
+      "name": "L2 — Not Notified Yet?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "YOUR_TICKET_SHEET",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $('L2 — Not Notified Yet?').item.json.ticket_id }}",
+            "director_notified_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "ticket_id"
+          ],
+          "schema": [
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "from_email",
+              "displayName": "from_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "sla_minutes",
+              "displayName": "sla_minutes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "sla_deadline",
+              "displayName": "sla_deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "thread_link",
+              "displayName": "thread_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "director_notified_at",
+              "displayName": "director_notified_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "closed_at",
+              "displayName": "closed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        976,
+        192
+      ],
+      "id": "e858fda2-18ae-4235-ad4e-28153ecb9b39",
+      "name": "Mark Director Notified"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst SLA_POLICY = {\n  P1: { teamLead: 10, director: 20 },\n  P2: { teamLead: 30, director: 90 },\n  P3: { teamLead: 120, director: 360 },\n  P4: { teamLead: 480, director: 1440 },\n};\n\nconst now = Date.now();\n\nreturn $input.all().map((item, index) => {\n  const ticket = item.json;\n  const policy = SLA_POLICY[ticket.priority];\n\n  if (!policy) {\n    throw new Error(\n      `Unknown priority: ${ticket.priority}`\n    );\n  }\n\n  const deadline = Date.parse(ticket.sla_deadline);\n\n  if (!Number.isFinite(deadline)) {\n    throw new Error(\n      `Invalid SLA deadline: ${ticket.ticket_id}`\n    );\n  }\n\n  const overdue = Math.max(\n    0,\n    (now - deadline) / 60000\n  );\n\n  let level = 0;\n\n  if (overdue >= policy.director) {\n    level = 2;\n  } else if (overdue >= policy.teamLead) {\n    level = 1;\n  }\n\n  return {\n    json: {\n      ...ticket,\n      minutes_overdue: Math.floor(overdue),\n      escalation_level: level,\n    },\n    pairedItem: { item: index },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        -64
+      ],
+      "id": "ec521850-7461-418d-be0b-d2f1e4f1f89a",
+      "name": "Compute Escalation Level"
+    }
+  ],
+  "connections": {
+    "SLA Watcher (every 5m)": {
+      "main": [
+        [
+          {
+            "node": "Read Open Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Open Tickets": {
+      "main": [
+        [
+          {
+            "node": "SLA Breached?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SLA Breached?": {
+      "main": [
+        [
+          {
+            "node": "Compute Escalation Level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch by Level": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: Notify TL (L1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "L2 — Not Notified Yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Slack: Remind Tech_lead (L0)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: Remind Support_lead (L0)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: Remind Sales_lead (L0)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack: Remind Finance_lead (L0)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: Director (L2)": {
+      "main": [
+        [
+          {
+            "node": "Mark Director Notified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "L2 — Not Notified Yet?": {
+      "main": [
+        [
+          {
+            "node": "Email: Director (L2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Escalation Level": {
+      "main": [
+        [
+          {
+            "node": "Switch by Level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": []
+}
